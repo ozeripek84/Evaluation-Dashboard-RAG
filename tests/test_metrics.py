@@ -30,10 +30,23 @@ def test_search_metrics():
     assert (s["hit_rate"], s["recall"], s["mrr"]) == (0.5, 0.25, 0.25)
 
 
+def test_evidence_that_was_judged_by_the_project_itself():
+    s = metrics.score(
+        [row(1, evidence=[True, False], citations=[True]), row(2, evidence=[False], citations=[])]
+    )
+    assert (s["hit_rate"], s["recall"], s["mrr"], s["citation_accuracy"]) == (0.5, 0.25, None, 1)
+
+
 def test_a_metric_without_data_is_none_not_zero():
     s = metrics.score([row(1)])
     assert (
-        s["hit_rate"] is s["mrr"] is s["support"] is s["usd"] is s["ms_p50"] is s["refusal_accuracy"] is None
+        s["hit_rate"]
+        is s["mrr"]
+        is s["citation_accuracy"]
+        is s["usd"]
+        is s["ms_p50"]
+        is s["refusal_accuracy"]
+        is None
     )
 
 

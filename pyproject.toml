@@ -10,6 +10,9 @@ dependencies = []
 [project.optional-dependencies]
 judge = ["anthropic>=2.25", "deepeval>=4.3.7", "openai>=3.76", "python-dotenv>=1.1"]
 
+[project.scripts]
+evalkit = "rag_evalkit.cli:main"
+
 [project.urls]
 Repository = "https://github.com/ozeripek84/Evaluation-Dashboard-RAG"
 

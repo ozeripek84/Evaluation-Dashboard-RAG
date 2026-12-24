@@ -8,8 +8,10 @@ from collections import Counter
 
 
 def right(row: dict) -> bool:
-    """A correct answer, or a refusal where the documents hold no answer."""
-    return bool(row["correct"]) if row["answerable"] else not row["answered"]
+    """A correct answer, or a refusal where the system must not answer."""
+    if row.get("correct") is None and not row["answerable"]:
+        return not row["answered"]
+    return bool(row["correct"])
 
 
 def mean(values: list) -> float | None:
@@ -27,17 +29,19 @@ def percentile(values: list[float], share: float) -> float | None:
     return ordered[low] + (ordered[high] - ordered[low]) * (place - low)
 
 
-def found(row: dict) -> bool | None:
-    """Did the search return a passage that holds the answer? Some runs store only this verdict."""
+def evidence(row: dict) -> list[bool]:
+    """For each piece of evidence that the answer needs: did the search return it?"""
     if row.get("relevant") and "retrieved" in row:
-        return bool(set(row["relevant"]) & set(row["retrieved"]))
-    return row.get("found")
+        return [d in row["retrieved"] for d in row["relevant"]]
+    return row.get("evidence") or []
+
+
+def hit(row: dict) -> bool | None:
+    return any(evidence(row)) if evidence(row) else None
 
 
 def recall(row: dict) -> float | None:
-    if not row.get("relevant") or "retrieved" not in row:
-        return None
-    return len(set(row["relevant"]) & set(row["retrieved"])) / len(set(row["relevant"]))
+    return mean(evidence(row))
 
 
 def reciprocal_rank(row: dict) -> float | None:
@@ -61,14 +65,14 @@ def score(rows: list[dict]) -> dict:
         "unanswerable": len(no),
         "correct": sum(map(right, yes)),
         "accuracy": mean([right(r) for r in yes]),
-        "wrong": sum(r["answered"] and not r["correct"] for r in yes),
+        "wrong": sum(r["answered"] and not right(r) for r in yes),
         "not_answered": sum(not r["answered"] for r in yes),
-        "invented": sum(r["answered"] for r in no),
+        "invented": sum(not right(r) for r in no),
         "refusal_accuracy": mean([right(r) for r in no]),
-        "hit_rate": mean(known(found, yes)),
+        "hit_rate": mean(known(hit, yes)),
         "recall": mean(known(recall, yes)),
         "mrr": mean(known(reciprocal_rank, yes)),
-        "support": mean(known(lambda r: r.get("supported"), rows)),
+        "citation_accuracy": mean([c for r in yes for c in r.get("citations") or []]),
         "ms_p50": percentile(times, 0.5),
         "ms_p95": percentile(times, 0.95),
         "tokens_in_p50": percentile(known(lambda r: r.get("tokens_in"), rows), 0.5),

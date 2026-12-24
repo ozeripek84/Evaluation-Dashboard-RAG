@@ -23,3 +23,29 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pytest -q
+      - name: Every number in the dashboard follows from the run files
+        run: |
+          uv run evalkit add runs/*/*.json
+          uv run evalkit dashboard
+          uv run python evals/check_dashboard.py dashboard.html runs/*/*.json
+
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: A good run passes
+        uses: ./
+        with:
+          run: runs/Visa-Rules-Citation-RAG/full.json
+          baseline: runs/Visa-Rules-Citation-RAG/dense.json
+          min: accuracy=0.8 hit_rate=0.95 refusal_accuracy=0.9
+          max: wrong=6
+      - name: A run that was damaged on purpose is stopped
+        id: damaged
+        continue-on-error: true
+        uses: ./
+        with:
+          run: runs/Visa-Rules-Citation-RAG/full_shuffled.json
+          baseline: runs/Visa-Rules-Citation-RAG/dense.json
+      - run: test "${{ steps.damaged.outcome }}" = failure

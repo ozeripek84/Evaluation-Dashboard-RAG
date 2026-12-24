@@ -1,0 +1,30 @@
+name: RAG quality gate
+description: Fails the job when a run misses a limit or is worse than a baseline beyond chance.
+inputs:
+  run:
+    description: The run file to check
+    required: true
+  baseline:
+    description: A run file on the same question set; the gate fails if the run is worse beyond chance
+    default: ""
+  min:
+    description: Lower limits, such as "accuracy=0.8 hit_rate=0.9"
+    default: ""
+  max:
+    description: Upper limits, such as "invented=1 ms_p95=20000"
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10.4.2
+    - shell: bash
+      env:
+        KIT: ${{ github.action_path }}
+        RUN: ${{ inputs.run }}
+        BASELINE: ${{ inputs.baseline }}
+        LOWER: ${{ inputs.min }}
+        UPPER: ${{ inputs.max }}
+      run: |
+        read -ra lower <<< "$LOWER"
+        read -ra upper <<< "$UPPER"
+        uvx --from "$KIT" evalkit gate "$RUN" ${BASELINE:+--baseline "$BASELINE"} --min "${lower[@]}" --max "${upper[@]}"

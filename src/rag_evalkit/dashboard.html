@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluation dashboard</title>
+<style>
+:root {
+  --page: #f9f9f9; --surface: #fff; --ink: #191919; --quiet: #666; --line: #e7e7e7; --axis: #c2c2c2;
+  --run: #257de0; --run-soft: #e9f2fd; --base: #8a8a8a; --good: #006c10; --bad: #b92526; --bad-soft: #fdeeee;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --quiet: #9c9c9c; --line: #303030; --axis: #474747;
+    --run: #338ced; --run-soft: #14263b; --base: #8f8f8f; --good: #53c556; --bad: #f07b7c; --bad-soft: #331a1a;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 "Avenir Next", "Segoe UI", "Noto Sans", sans-serif; font-variant-numeric: tabular-nums;
+}
+.layout { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+nav { padding: 28px 12px; border-right: 1px solid var(--line); }
+nav h1 { font-size: 17px; line-height: 1.3; margin: 0 12px 18px; }
+nav button {
+  display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: none;
+  color: inherit; font: inherit; line-height: 1.35; text-align: left; cursor: pointer;
+}
+nav button small { display: block; color: var(--quiet); font-size: 13px; }
+nav button:hover { background: var(--line); }
+nav button[aria-current] { background: var(--run-soft); }
+main { padding: 28px 24px 48px; max-width: 1240px; }
+h2 { font-size: 26px; line-height: 1.25; margin: 0 0 6px; max-width: 34em; text-wrap: balance; }
+h3 { font-size: 16px; margin: 0 0 4px; }
+p { margin: 0; max-width: 75ch; }
+.quiet { color: var(--quiet); }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; }
+.runs { margin: 22px 0 16px; padding: 0; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { color: var(--quiet); font-size: 13px; font-weight: 500; text-align: right; vertical-align: bottom; line-height: 1.3; }
+td { text-align: right; white-space: nowrap; }
+th, td { padding: 10px 8px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th:nth-child(2), td:nth-child(2) { text-align: left; white-space: normal; min-width: 180px; }
+th:nth-child(3), td:nth-child(3) { text-align: left; }
+th:first-child, td:first-child { padding-right: 0; text-align: center; }
+td small { display: block; color: var(--quiet); font-size: 13px; line-height: 1.35; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--page); }
+tr.shown { background: var(--run-soft) !important; }
+tr.worse td:nth-child(3) { background: var(--bad-soft); }
+.name { border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+input[type=radio] { accent-color: var(--base); width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.verdict { font-weight: 600; }
+.worse .verdict, h2 .worse { color: var(--bad); }
+.better .verdict, h2 .better { color: var(--good); }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; margin-bottom: 16px; }
+.key { display: flex; gap: 18px; font-size: 13px; color: var(--quiet); }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--base); }
+.key i.run { background: var(--run); }
+svg { display: block; width: 100%; height: auto; margin-top: 8px; overflow: visible; }
+svg text { fill: var(--ink); font-size: 13px; }
+svg .tick { fill: var(--quiet); font-size: 12px; }
+svg .grid { stroke: var(--line); }
+svg .axis { stroke: var(--axis); }
+svg .mark { stroke: var(--surface); stroke-width: 2; }
+ul { list-style: none; margin: 10px 0 0; padding: 0; max-height: 420px; overflow-y: auto; }
+li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+li small { color: var(--quiet); font-size: 13px; }
+:focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
+a { color: inherit; }
+@media (max-width: 860px) {
+  .layout { display: block; }
+  nav { display: flex; gap: 4px; overflow-x: auto; padding: 12px; border: 0; border-bottom: 1px solid var(--line); }
+  nav h1 { display: none; }
+  nav button { flex: none; width: auto; }
+  main { padding: 20px 16px 40px; }
+  h2 { font-size: 21px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <nav aria-label="Projects"><h1>Evaluation dashboard</h1></nav>
+  <main></main>
+</div>
+<script id="data" type="application/json">/*DATA*/[]</script>
+<script>
+const boards = JSON.parse(document.getElementById("data").textContent);
+const main = document.querySelector("main"), nav = document.querySelector("nav");
+const state = { board: 0, base: 0, run: 1 };
+
+const esc = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const percent = v => (100 * v).toFixed(1) + "%";
+const seconds = ms => ms >= 9995 ? (ms / 1000).toFixed(1) + " s" : ms >= 995 ? (ms / 1000).toFixed(2) + " s" : ms.toFixed(0) + " ms";
+const chance = p => p < 0.001 ? "p < 0.001" : "p = " + p.toFixed(3);
+const words = { worse: "▼ Worse", better: "▲ Better", "no clear change": "No clear change" };
+
+const columns = [
+  ["Correct answers", s => s.accuracy, s => `${s.correct}/${s.answerable}<small>${percent(s.accuracy)}</small>`],
+  ["Wrong answers", s => s.wrong, s => s.wrong],
+  ["Not answered", s => s.not_answered, s => s.not_answered],
+  ["Answered, should refuse", s => s.refusal_accuracy, s => `${s.invented}/${s.unanswerable}`],
+  ["Right passage found", s => s.hit_rate, s => percent(s.hit_rate)],
+  ["Citations right", s => s.citation_accuracy, s => percent(s.citation_accuracy)],
+  ["Median time", s => s.ms_p50, s => `${seconds(s.ms_p50)}<small>95% in ${seconds(s.ms_p95)}</small>`],
+  ["Cost", s => s.usd, s => "$" + (s.usd ? s.usd.toFixed(4) : "0")],
+];
+
+function headline(board, base, run, pair) {
+  const end = `${pair.gained.length} questions gained, ${pair.lost.length} lost.`;
+  if (pair.verdict === "no clear change")
+    return `${esc(run.name)} is not clearly different from ${esc(base.name)}: ${end}`;
+  return `${esc(run.name)} is <span class="${pair.verdict}">${pair.verdict}</span> than ${esc(base.name)}: ${end}`;
+}
+
+function settings(board, run) {
+  const varied = Object.keys(run.settings).filter(k =>
+    new Set(board.runs.map(r => JSON.stringify(r.settings[k]))).size > 1);
+  const shown = varied.map(k => `${k}: ${run.settings[k] === true ? "yes" : run.settings[k] === false ? "no" : run.settings[k]}`);
+  if (run.control) shown.push("damaged on purpose: " + run.control);
+  return shown.map(esc).join("<br>");
+}
+
+function table(board) {
+  const used = columns.filter(([, value]) => board.runs.some(r => value(r.score) != null));
+  const rows = board.runs.map((run, i) => {
+    const pair = board.pairs[`${state.base}>${i}`];
+    const slower = run.score.ms_p50 / board.runs[state.base].score.ms_p50;
+    const note = slower >= 1.5 ? `<small>${slower.toFixed(1)} times slower</small>` : "";
+    const verdict = pair
+      ? `<span class="verdict">${words[pair.verdict]}</span><small>${pair.gained.length} gained, ${pair.lost.length} lost, ${chance(pair.p)}</small>${note}`
+      : `<span class="quiet">Baseline</span>`;
+    return `<tr data-run="${i}" class="${pair ? pair.verdict.replaceAll(" ", "-") : ""} ${i === state.run ? "shown" : ""}">
+      <td><input type="radio" name="base" value="${i}" ${i === state.base ? "checked" : ""} aria-label="Use ${esc(run.name)} as baseline"></td>
+      <td><button class="name" aria-pressed="${i === state.run}">${esc(run.name)}</button><small>${settings(board, run)}</small></td>
+      <td>${verdict}</td>
+      ${used.map(([, value, text]) => `<td>${value(run.score) == null ? '<span class="quiet">no data</span>' : text(run.score)}</td>`).join("")}</tr>`;
+  });
+  return `<section class="runs"><table><thead><tr><th>Base</th><th>Run</th><th>Against the baseline</th>
+    ${used.map(([name]) => `<th>${name}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></section>`;
+}
+
+function byType(base, run) {
+  const names = Object.keys(base.slices).filter(n => run.slices[n]);
+  const width = 470, left = 170, right = 20, row = 32, top = 22, height = top + names.length * row + 4;
+  const x = share => left + share * (width - left - right);
+  const lines = [0, .25, .5, .75, 1].map(t => `<line class="grid" x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${height}"/>
+    <text class="tick" x="${x(t)}" y="12" text-anchor="middle">${t * 100}%</text>`).join("");
+  const marks = names.map((name, i) => {
+    const a = base.slices[name], b = run.slices[name], y = top + i * row + row / 2;
+    const [from, to] = [a.right / a.questions, b.right / b.questions];
+    return `<g><title>${esc(name)}: ${esc(base.name)} ${a.right}/${a.questions}, ${esc(run.name)} ${b.right}/${b.questions}</title>
+      <rect x="0" y="${y - row / 2}" width="${width}" height="${row}" fill="transparent"/>
+      <text x="0" y="${y + 4}">${esc(name)} <tspan class="tick">(${b.questions})</tspan></text>
+      <line x1="${x(from)}" x2="${x(to)}" y1="${y}" y2="${y}" stroke="var(--axis)" stroke-width="2"/>
+      <circle class="mark" cx="${x(from)}" cy="${y}" r="7" fill="var(--base)"/>
+      <circle class="mark" cx="${x(to)}" cy="${y}" r="7" fill="var(--run)"/></g>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Share right by type of question">${lines}${marks}</svg>`;
+}
+
+function qualityAgainstTime(board) {
+  const points = board.runs.map((r, i) => ({ i, name: r.name, x: r.score.ms_p50 / 1000, y: r.score.accuracy, known: r.score.ms_p50 != null }))
+    .filter(p => p.known);
+  if (!points.length) return `<p class="quiet">This project stored no time per question.</p>`;
+  const width = 470, height = 250, left = 42, right = 20, top = 12, bottom = 38;
+  const raw = Math.max(...points.map(p => p.x)) * 1.15, power = 10 ** Math.floor(Math.log10(raw / 4));
+  const step = [1, 2, 5, 10].map(m => m * power).find(s => raw / s <= 5), most = Math.ceil(raw / step) * step;
+  const x = v => left + v / most * (width - left - right), y = v => top + (1 - v) * (height - top - bottom);
+  let grid = [0, .25, .5, .75, 1].map(t => `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(t)}" y2="${y(t)}"/>
+    <text class="tick" x="${left - 8}" y="${y(t) + 4}" text-anchor="end">${t * 100}%</text>`).join("");
+  for (let t = 0; t <= most + step / 2; t += step)
+    grid += `<text class="tick" x="${x(t)}" y="${height - 20}" text-anchor="middle">${+t.toPrecision(3)}</text>`;
+  // The two runs that are compared always get their name. Others get it where there is room; the table names them all.
+  const first = p => p.i === state.run ? 0 : p.i === state.base ? 1 : 2;
+  const taken = points.map(p => [x(p.x) - 8, y(p.y) - 8, x(p.x) + 8, y(p.y) + 8]);
+  const marks = points.sort((a, b) => first(a) - first(b)).map(p => {
+    const long = p.name.length * 7, [px, py] = [x(p.x), y(p.y)];
+    const spots = [[px + 12, py + 4], [px - 12 - long, py + 4], [px - long / 2, py - 13], [px - long / 2, py + 22]];
+    const free = spots.find(([sx, sy]) => sx > left && sx + long < width && sy > 0 && sy < height - 32 &&
+      !taken.some(([a, b, c, d]) => sx < c && sx + long > a && sy - 11 < d && sy + 3 > b));
+    const spot = free ?? (first(p) < 2 ? spots[2] : null);
+    if (spot) taken.push([spot[0], spot[1] - 11, spot[0] + long, spot[1] + 3]);
+    const fill = p.i === state.run ? "var(--run)" : p.i === state.base ? "var(--base)" : "var(--axis)";
+    return `<g><title>${esc(p.name)}: ${percent(p.y)} correct, median ${seconds(p.x * 1000)}</title>
+      <circle class="mark" cx="${x(p.x)}" cy="${y(p.y)}" r="7" fill="${fill}"/>
+      ${spot ? `<text x="${spot[0]}" y="${spot[1]}">${esc(p.name)}</text>` : ""}</g>`;
+  }).reverse().join("");
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Correct answers against median time">${grid}
+    <line class="axis" x1="${left}" x2="${width - right}" y1="${y(0)}" y2="${y(0)}"/>
+    <text class="tick" x="${width - right}" y="${height - 2}" text-anchor="end">Median seconds per question</text>${marks}</svg>`;
+}
+
+function changed(title, ids, base, run) {
+  const items = ids.map(id => {
+    const a = base.rows[id], b = run.rows[id];
+    const answers = a.answer != null || b.answer != null
+      ? `<br><small>${esc(base.name)}:</small> ${esc(a.answer || "no answer")}<br><small>${esc(run.name)}:</small> ${esc(b.answer || "no answer")}` : "";
+    return `<li><strong>${esc(id)}</strong> <small>${esc(b.slice)}</small>${answers}</li>`;
+  }).join("");
+  return `<section><h3>${title}: ${ids.length}</h3>${ids.length ? `<ul tabindex="0" aria-label="${title}">${items}</ul>` : `<p class="quiet">None.</p>`}</section>`;
+}
+
+function origin(board, run) {
+  if (!run.source) return "";
+  const place = `${run.source.repository}/blob/${run.source.commit}/${run.source.file}`;
+  return `<p class="quiet">${esc(run.name)} was imported from <a href="${esc(place)}">${esc(run.source.file)}</a>, ${esc(run.date)}.</p>`;
+}
+
+function draw() {
+  const board = boards[state.board], base = board.runs[state.base], run = board.runs[state.run];
+  const pair = board.pairs[`${state.base}>${state.run}`];
+  const key = `<div class="key"><span><i></i>${esc(base.name)}</span><span><i class="run"></i>${esc(run.name)}</span></div>`;
+  nav.querySelectorAll("button").forEach((b, i) => i === state.board ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  main.innerHTML = `<h2>${headline(board, base, run, pair)}</h2>
+    <p class="quiet">${esc(board.project)}, ${esc(board.set)}. “Better” and “worse” mean that chance alone would rarely give such a difference (p below 0.05).</p>
+    ${table(board)}
+    <div class="pair"><section><h3>Right, by type of question</h3>${key}${byType(base, run)}</section>
+    <section><h3>Correct answers against time</h3>${key}${qualityAgainstTime(board)}</section></div>
+    <div class="pair">${changed("Questions lost", pair.lost, base, run)}${changed("Questions gained", pair.gained, base, run)}</div>
+    ${origin(board, run)}`;
+  history.replaceState(null, "", `#${state.board},${state.base},${state.run}`);
+}
+
+function choose(board, base = 0, run = 1) {
+  Object.assign(state, { board, base, run });
+  draw();
+}
+
+const enough = boards.map((b, i) => [b, i]).filter(([b]) => b.runs.length > 1);
+nav.insertAdjacentHTML("beforeend", boards.map((b, i) =>
+  `<button data-board="${i}" ${b.runs.length < 2 ? "hidden" : ""}>${esc(b.project.replaceAll("-", " "))}<small>${esc(b.set)}</small></button>`).join(""));
+nav.addEventListener("click", e => { const b = e.target.closest("button"); if (b) choose(+b.dataset.board); });
+main.addEventListener("click", e => {
+  const row = e.target.closest("tr[data-run]");
+  if (!row) return;
+  const i = +row.dataset.run;
+  if (e.target.type === "radio") { choose(state.board, i, i === state.run ? (i ? 0 : 1) : state.run); return main.querySelector("input:checked").focus(); }
+  if (i !== state.base) { choose(state.board, state.base, i); main.querySelector("tr.shown .name").focus(); }
+});
+if (enough.length) {
+  const [board, base, run] = location.hash.slice(1).split(",").map(Number);
+  boards[board]?.runs[base] && boards[board].runs[run] && base !== run ? choose(board, base, run) : choose(enough[0][1]);
+} else main.innerHTML = "<h2>Nothing to compare yet</h2><p>Store at least two runs on the same question set: evalkit add first.json second.json</p>";
+</script>
+</body>
+</html>
