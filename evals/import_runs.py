@@ -414,7 +414,8 @@ def same(metric: str, ours: float | None, theirs: float | None) -> bool:
     return abs(ours - theirs) <= 0.5 * 10**-digits + 1e-9
 
 
-def check() -> int:
+def check() -> tuple[int, int]:
+    """How many published numbers were compared, and how many differ."""
     compared = differing = 0
     for path in sorted(RUNS.glob("*/*.json")):
         run = runs.read(path)
@@ -424,12 +425,12 @@ def check() -> int:
             if not same(metric, ours[metric], theirs):
                 differing += 1
                 print(f"{run['project']} {run['name']} {metric}: published {theirs}, here {ours[metric]}")
-    count = len(list(RUNS.glob("*/*.json")))
-    print(f"{count} runs of {len(PINNED)} projects: {compared} published numbers, {differing} differ")
-    return differing
+    return compared, differing
 
 
 if __name__ == "__main__":
     if "--check" not in sys.argv:
         convert()
-    sys.exit(check() > 0)
+    compared, differing = check()
+    print(f"{len(PINNED)} projects: {compared} published numbers, {differing} differ")
+    sys.exit(differing > 0)

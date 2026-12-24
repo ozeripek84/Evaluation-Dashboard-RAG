@@ -28,6 +28,8 @@ jobs:
           uv run evalkit add runs/*/*.json
           uv run evalkit dashboard
           uv run python evals/check_dashboard.py dashboard.html runs/*/*.json
+      - name: Every number in the README follows from the stored results
+        run: uv run python evals/report.py --check
 
   gate:
     runs-on: ubuntu-latest
