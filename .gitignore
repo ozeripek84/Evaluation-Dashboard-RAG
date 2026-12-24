@@ -1,0 +1,12 @@
+.env
+.venv/
+.cache/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.deepeval/
+dist/
+*.db
+/dashboard.html
+.DS_Store
