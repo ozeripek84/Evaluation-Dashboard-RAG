@@ -1,0 +1,47 @@
+# Tests the LLM judge on GitHub's machines, with free models in Ollama. Started by hand; takes hours.
+# The result files are committed by hand after a look at them.
+name: measure
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Only the first answers, to see if every model works (empty = all)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: "qwen2.5:0.5b", method: yes_no }
+          - { model: "qwen2.5:0.5b", method: facts }
+          - { model: "qwen2.5:0.5b", method: geval }
+          - { model: "qwen3.5:4b", method: yes_no }
+          - { model: "qwen3.5:4b", method: facts }
+          - { model: "qwen3.5:4b", method: geval }
+          - { model: "tev1:0.8b", method: decision }
+          - { model: "tev1:4b", method: decision }
+    env:
+      LLM_MODEL: ${{ matrix.model }}
+      METHOD: ${{ matrix.method }}
+      LIMIT: ${{ inputs.limit }}
+      DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --locked --extra judge
+      - run: curl -fsSL https://ollama.com/install.sh | sh
+      - run: ollama --version && ollama pull "$LLM_MODEL"
+      - run: uv run python evals/trust_judge.py --method "$METHOD" ${LIMIT:+--limit "$LIMIT"}
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.limit == '' }}
+        with:
+          name: judge-${{ strategy.job-index }}
+          path: evals/results/judge__*.json
