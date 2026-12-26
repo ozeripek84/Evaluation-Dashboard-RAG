@@ -1,5 +1,20 @@
 # Evaluation-Dashboard-RAG
 
+## Purpose
+
+**The problem.** A question answering system changes often, and nobody can read every answer after every change. Many teams
+let a language model grade the answers, without asking whether the grader is any good. **The data:** answers of my own RAG
+projects, with a label for right or wrong, and the stored runs of seven of them. **The method:** test the judge against the
+labels first, then compare two versions question by question, and call a version worse only if chance does not explain
+it. **What it is for:** to know whether a change helped, and to stop the ones that do harm before they are released.
+
+**[Walkthrough notebook](walkthrough.ipynb)**: the project as a lesson, step by step: agreement and kappa by hand, small and large
+judges, paired tests, what a judge's mistakes do to a comparison, and when the gate turns red. It reads the stored records
+and needs no language model. Run from top to bottom on GitHub Actions. To open it yourself:
+`uv run --group notebook --with jupyterlab jupyter lab walkthrough.ipynb`.
+
+## In short
+
 Teams change a prompt, a model or a chunk size in their RAG system and guess whether it helped. This tool scores a
 run on a fixed question set, keeps it with its settings, shows it next to earlier runs, and fails the build when
 the answers became worse beyond chance.
